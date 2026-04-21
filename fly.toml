@@ -1,0 +1,37 @@
+# Fly.io configuration — run `fly launch --no-deploy` first to claim the app name,
+# then `fly volumes create scheduler_data --size 1 --region lhr` for SQLite persistence,
+# then `fly secrets set JWT_SECRET=... APP_URL=https://joaomachado93.github.io ...`
+# and finally `fly deploy`.
+
+app = "social-scheduler-backend"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  NODE_ENV = "production"
+  DB_PATH = "/data/scheduler.db"
+
+[[mounts]]
+  source = "scheduler_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
