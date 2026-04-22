@@ -9,8 +9,22 @@ dotenv.config({ path: resolve(__dirname, '../.env') });
 const rawAppUrl = process.env.APP_URL || 'http://localhost:5173';
 const appOrigins = rawAppUrl.split(',').map(s => s.trim()).filter(Boolean);
 
-const rawDbPath = process.env.DB_PATH || '../data/scheduler.db';
-const dbPath = isAbsolute(rawDbPath) ? rawDbPath : resolve(__dirname, rawDbPath);
+// Database URL resolution:
+//   TURSO_DATABASE_URL set → remote libSQL (Turso), needs TURSO_AUTH_TOKEN
+//   else → local file (libSQL file mode)
+const tursoUrl = process.env.TURSO_DATABASE_URL || '';
+const tursoToken = process.env.TURSO_AUTH_TOKEN || '';
+
+let dbUrl: string;
+let dbAuthToken: string | undefined;
+if (tursoUrl) {
+  dbUrl = tursoUrl;
+  dbAuthToken = tursoToken;
+} else {
+  const rawDbPath = process.env.DB_PATH || '../data/scheduler.db';
+  const resolved = isAbsolute(rawDbPath) ? rawDbPath : resolve(__dirname, rawDbPath);
+  dbUrl = `file:${resolved}`;
+}
 
 export const config = {
   port: parseInt(process.env.PORT || '3001', 10),
@@ -42,6 +56,11 @@ export const config = {
   paths: {
     uploads: resolve(__dirname, '../uploads'),
     watermark: resolve(__dirname, '../watermark/logo.png'),
-    db: dbPath,
+  },
+
+  db: {
+    url: dbUrl,
+    authToken: dbAuthToken,
+    isRemote: Boolean(tursoUrl),
   },
 };

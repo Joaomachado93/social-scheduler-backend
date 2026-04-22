@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { posts, postPlatforms, media, platformAccounts } from '../db/schema.js';
-import { eq, and, desc, gte, lte, sql, inArray } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { publishLogs } from '../db/schema.js';
 import { authGuard, JwtPayload } from '../middleware/auth.js';
 
@@ -13,7 +13,7 @@ export async function postRoutes(app: FastifyInstance) {
     const user = (request as any).user as JwtPayload;
     const query = request.query as { status?: string; from?: string; to?: string };
 
-    let result = db.select().from(posts)
+    let result = await db.select().from(posts)
       .where(eq(posts.userId, user.userId))
       .orderBy(desc(posts.scheduledAt))
       .all();
@@ -37,13 +37,13 @@ export async function postRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const postId = parseInt(id);
 
-    const post = db.select().from(posts)
+    const post = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 
     if (!post) return reply.status(404).send({ error: 'Post not found' });
 
-    const platforms = db.select({
+    const platforms = await db.select({
       id: postPlatforms.id,
       postId: postPlatforms.postId,
       platformAccountId: postPlatforms.platformAccountId,
@@ -57,14 +57,14 @@ export async function postRoutes(app: FastifyInstance) {
       .innerJoin(platformAccounts, eq(postPlatforms.platformAccountId, platformAccounts.id))
       .where(eq(postPlatforms.postId, postId)).all();
 
-    const mediaFiles = db.select().from(media)
+    const mediaFiles = await db.select().from(media)
       .where(eq(media.postId, postId)).all();
 
     return { ...post, platforms, media: mediaFiles };
   });
 
   // Create post
-  app.post('/api/posts', async (request, reply) => {
+  app.post('/api/posts', async (request) => {
     const user = (request as any).user as JwtPayload;
     const body = request.body as {
       caption: string;
@@ -76,7 +76,7 @@ export async function postRoutes(app: FastifyInstance) {
 
     const status = body.status === 'draft' ? 'draft' : 'scheduled';
 
-    const post = db.insert(posts).values({
+    const post = await db.insert(posts).values({
       userId: user.userId,
       caption: body.caption,
       scheduledAt: body.scheduledAt,
@@ -86,7 +86,7 @@ export async function postRoutes(app: FastifyInstance) {
     // Link platforms
     if (body.platformAccountIds?.length) {
       for (const accountId of body.platformAccountIds) {
-        db.insert(postPlatforms).values({
+        await db.insert(postPlatforms).values({
           postId: post.id,
           platformAccountId: accountId,
         }).run();
@@ -96,7 +96,7 @@ export async function postRoutes(app: FastifyInstance) {
     // Link media
     if (body.mediaIds?.length) {
       for (let i = 0; i < body.mediaIds.length; i++) {
-        db.update(media)
+        await db.update(media)
           .set({ postId: post.id, sortOrder: i })
           .where(eq(media.id, body.mediaIds[i]))
           .run();
@@ -119,7 +119,7 @@ export async function postRoutes(app: FastifyInstance) {
       status?: 'scheduled' | 'draft';
     };
 
-    const existing = db.select().from(posts)
+    const existing = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 
@@ -135,13 +135,13 @@ export async function postRoutes(app: FastifyInstance) {
       updates.status = body.status;
     }
 
-    db.update(posts).set(updates).where(eq(posts.id, postId)).run();
+    await db.update(posts).set(updates).where(eq(posts.id, postId)).run();
 
     // Update platform links
     if (body.platformAccountIds) {
-      db.delete(postPlatforms).where(eq(postPlatforms.postId, postId)).run();
+      await db.delete(postPlatforms).where(eq(postPlatforms.postId, postId)).run();
       for (const accountId of body.platformAccountIds) {
-        db.insert(postPlatforms).values({
+        await db.insert(postPlatforms).values({
           postId,
           platformAccountId: accountId,
         }).run();
@@ -150,10 +150,9 @@ export async function postRoutes(app: FastifyInstance) {
 
     // Update media links
     if (body.mediaIds) {
-      // Unlink old media
-      db.update(media).set({ postId: null }).where(eq(media.postId, postId)).run();
+      await db.update(media).set({ postId: null }).where(eq(media.postId, postId)).run();
       for (let i = 0; i < body.mediaIds.length; i++) {
-        db.update(media)
+        await db.update(media)
           .set({ postId, sortOrder: i })
           .where(eq(media.id, body.mediaIds[i]))
           .run();
@@ -169,16 +168,15 @@ export async function postRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const postId = parseInt(id);
 
-    const existing = db.select().from(posts)
+    const existing = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 
     if (!existing) return reply.status(404).send({ error: 'Post not found' });
 
-    // Cascade: delete post_platforms, unlink media
-    db.delete(postPlatforms).where(eq(postPlatforms.postId, postId)).run();
-    db.update(media).set({ postId: null }).where(eq(media.postId, postId)).run();
-    db.delete(posts).where(eq(posts.id, postId)).run();
+    await db.delete(postPlatforms).where(eq(postPlatforms.postId, postId)).run();
+    await db.update(media).set({ postId: null }).where(eq(media.postId, postId)).run();
+    await db.delete(posts).where(eq(posts.id, postId)).run();
 
     return { success: true };
   });
@@ -189,7 +187,7 @@ export async function postRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const postId = parseInt(id);
 
-    const post = db.select().from(posts)
+    const post = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 
@@ -198,21 +196,19 @@ export async function postRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Post cannot be published in current state' });
     }
 
-    // Import and publish
     const { publishPost } = await import('../services/scheduler.js');
     await publishPost(post);
 
     return db.select().from(posts).where(eq(posts.id, postId)).get();
   });
 
-  // Duplicate post — clones caption, platform links, and media links as a new draft
-  // scheduled +1h from now. Returns the new post row.
+  // Duplicate post — clones caption and platform links as a new draft scheduled +1h.
   app.post('/api/posts/:id/duplicate', async (request, reply) => {
     const user = (request as any).user as JwtPayload;
     const { id } = request.params as { id: string };
     const postId = parseInt(id);
 
-    const source = db.select().from(posts)
+    const source = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 
@@ -220,18 +216,17 @@ export async function postRoutes(app: FastifyInstance) {
 
     const newScheduledAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-    const clone = db.insert(posts).values({
+    const clone = await db.insert(posts).values({
       userId: user.userId,
       caption: source.caption,
       scheduledAt: newScheduledAt,
       status: 'draft',
     }).returning().get();
 
-    // Clone platform links (status resets to 'pending')
-    const sourcePlatforms = db.select().from(postPlatforms)
+    const sourcePlatforms = await db.select().from(postPlatforms)
       .where(eq(postPlatforms.postId, postId)).all();
     for (const pp of sourcePlatforms) {
-      db.insert(postPlatforms).values({
+      await db.insert(postPlatforms).values({
         postId: clone.id,
         platformAccountId: pp.platformAccountId,
       }).run();
@@ -246,8 +241,7 @@ export async function postRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const postId = parseInt(id);
 
-    // Verify ownership
-    const post = db.select().from(posts)
+    const post = await db.select().from(posts)
       .where(and(eq(posts.id, postId), eq(posts.userId, user.userId)))
       .get();
 

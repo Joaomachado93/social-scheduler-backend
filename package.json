@@ -16,6 +16,7 @@
     "@fastify/cors": "^11.2.0",
     "@fastify/multipart": "^10.0.0",
     "@fastify/static": "^9.1.0",
+    "@libsql/client": "^0.17.2",
     "axios": "^1.15.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^12.9.0",
@@ -43,6 +44,11 @@
     "vitest": "^3.2.1"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["bcrypt", "better-sqlite3", "esbuild", "sharp"]
+    "onlyBuiltDependencies": [
+      "bcrypt",
+      "better-sqlite3",
+      "esbuild",
+      "sharp"
+    ]
   }
 }

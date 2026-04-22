@@ -11,16 +11,16 @@ export async function platformRoutes(app: FastifyInstance) {
   // List connected platforms (auth required)
   app.get('/api/platforms', { preHandler: authGuard }, async (request) => {
     const user = (request as any).user as JwtPayload;
-    return db.select().from(platformAccounts)
+    const rows = await db.select().from(platformAccounts)
       .where(eq(platformAccounts.userId, user.userId))
-      .all()
-      .map(a => ({
-        id: a.id,
-        platform: a.platform,
-        accountName: a.accountName,
-        accountId: a.accountId,
-        createdAt: a.createdAt,
-      }));
+      .all();
+    return rows.map(a => ({
+      id: a.id,
+      platform: a.platform,
+      accountName: a.accountName,
+      accountId: a.accountId,
+      createdAt: a.createdAt,
+    }));
   });
 
   // Get auth URL for a platform
@@ -49,15 +49,14 @@ export async function platformRoutes(app: FastifyInstance) {
       const accounts = await exchangeMetaCode(code);
 
       for (const account of accounts) {
-        // Upsert: delete existing, then insert
-        db.delete(platformAccounts)
+        await db.delete(platformAccounts)
           .where(and(
             eq(platformAccounts.userId, userId),
             eq(platformAccounts.platform, account.platform),
             eq(platformAccounts.accountId, account.accountId),
           )).run();
 
-        db.insert(platformAccounts).values({
+        await db.insert(platformAccounts).values({
           userId,
           platform: account.platform,
           accountId: account.accountId,
@@ -82,15 +81,14 @@ export async function platformRoutes(app: FastifyInstance) {
       const { userId } = JSON.parse(Buffer.from(state, 'base64').toString());
       const account = await exchangeGoogleCode(code);
 
-      // Upsert
-      db.delete(platformAccounts)
+      await db.delete(platformAccounts)
         .where(and(
           eq(platformAccounts.userId, userId),
           eq(platformAccounts.platform, 'youtube'),
           eq(platformAccounts.accountId, account.accountId),
         )).run();
 
-      db.insert(platformAccounts).values({
+      await db.insert(platformAccounts).values({
         userId,
         platform: 'youtube',
         accountId: account.accountId,
@@ -112,13 +110,13 @@ export async function platformRoutes(app: FastifyInstance) {
     const user = (request as any).user as JwtPayload;
     const { id } = request.params as { id: string };
 
-    const account = db.select().from(platformAccounts)
+    const account = await db.select().from(platformAccounts)
       .where(and(eq(platformAccounts.id, parseInt(id)), eq(platformAccounts.userId, user.userId)))
       .get();
 
     if (!account) return reply.status(404).send({ error: 'Account not found' });
 
-    db.delete(platformAccounts).where(eq(platformAccounts.id, parseInt(id))).run();
+    await db.delete(platformAccounts).where(eq(platformAccounts.id, parseInt(id))).run();
     return { success: true };
   });
 }

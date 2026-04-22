@@ -46,7 +46,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     await pipeline(file.file, createWriteStream(originalPath));
 
     // Insert media record
-    const record = db.insert(media).values({
+    const record = await db.insert(media).values({
       originalPath,
       watermarkedPath,
       mediaType: isImage ? 'image' : 'video',
@@ -66,14 +66,14 @@ export async function mediaRoutes(app: FastifyInstance) {
 
   app.get('/api/media/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const record = db.select().from(media).where(eq(media.id, parseInt(id))).get();
+    const record = await db.select().from(media).where(eq(media.id, parseInt(id))).get();
     if (!record) return reply.status(404).send({ error: 'Media not found' });
     return record;
   });
 
   app.get('/api/media/:id/file/:type', async (request, reply) => {
     const { id, type } = request.params as { id: string; type: 'original' | 'watermarked' };
-    const record = db.select().from(media).where(eq(media.id, parseInt(id))).get();
+    const record = await db.select().from(media).where(eq(media.id, parseInt(id))).get();
     if (!record) return reply.status(404).send({ error: 'Media not found' });
 
     const filePath = type === 'watermarked' && record.watermarkedPath
@@ -89,14 +89,13 @@ export async function mediaRoutes(app: FastifyInstance) {
 
   app.delete('/api/media/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const record = db.select().from(media).where(eq(media.id, parseInt(id))).get();
+    const record = await db.select().from(media).where(eq(media.id, parseInt(id))).get();
     if (!record) return reply.status(404).send({ error: 'Media not found' });
 
-    // Delete files
     try { if (existsSync(record.originalPath)) unlinkSync(record.originalPath); } catch {}
     try { if (record.watermarkedPath && existsSync(record.watermarkedPath)) unlinkSync(record.watermarkedPath); } catch {}
 
-    db.delete(media).where(eq(media.id, parseInt(id))).run();
+    await db.delete(media).where(eq(media.id, parseInt(id))).run();
     return { success: true };
   });
 
@@ -165,9 +164,9 @@ async function processWatermark(mediaId: number, originalPath: string, watermark
     } else {
       await watermarkVideo(originalPath, watermarkedPath);
     }
-    db.update(media).set({ processingStatus: 'done' }).where(eq(media.id, mediaId)).run();
+    await db.update(media).set({ processingStatus: 'done' }).where(eq(media.id, mediaId)).run();
   } catch (err) {
     console.error('Watermark processing failed:', err);
-    db.update(media).set({ processingStatus: 'failed' }).where(eq(media.id, mediaId)).run();
+    await db.update(media).set({ processingStatus: 'failed' }).where(eq(media.id, mediaId)).run();
   }
 }

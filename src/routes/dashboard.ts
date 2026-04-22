@@ -9,7 +9,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
   app.get('/api/dashboard/stats', async (request) => {
     const user = (request as any).user as JwtPayload;
-    const all = db.select().from(posts).where(eq(posts.userId, user.userId)).all();
+    const all = await db.select().from(posts).where(eq(posts.userId, user.userId)).all();
 
     return {
       total: all.length,

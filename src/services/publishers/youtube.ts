@@ -27,7 +27,7 @@ export async function publishToYouTube(
       const refreshed = await refreshGoogleToken(refreshToken);
       currentToken = refreshed.accessToken;
       // Update stored token
-      db.update(platformAccounts)
+      await db.update(platformAccounts)
         .set({
           accessToken: refreshed.accessToken,
           tokenExpires: refreshed.tokenExpires,
